@@ -1,0 +1,42 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Computational Continuity</title>
+<style>
+*{box-sizing:border-box}body{background:#0e151a;color:#e4ebeb;font:15px/1.5 system-ui;margin:0}main{max-width:1180px;padding:3vw;margin:auto}h1{letter-spacing:-.05em;font-size:clamp(28px,4vw,48px);margin:0}h2{font-size:18px;margin:0}p,small,th{color:#a7bac5}small{font:13px monospace}nav,header{display:flex;flex-wrap:wrap;gap:8px;align-items:center}header{justify-content:space-between}button,select{background:#1b2932;color:#d4e5e9;font:inherit;border:1px solid #354550;padding:7px 15px;border-radius:20px;cursor:pointer}button.on{color:#102421;background:#79e6c6}section{margin-top:20px;background:#162128;border:1px solid #2a3841;border-radius:14px;padding:20px;overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px;border-bottom:1px solid #2b3a43}th{font-size:12px;font-weight:500}td:first-child,th:first-child{text-align:left}td:nth-child(2){min-width:120px}.yes,b{color:#79e6c6}.no,#warn{color:#ffb27b}p{margin:8px 0 16px}.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;min-width:400px}.strip div{background:#0e191f;border-radius:10px;padding:12px}.strip strong{display:block;font:24px monospace;margin-top:8px}#items{max-height:430px;overflow:auto}#items th{position:sticky;top:0;background:#162128}
+</style>
+<main><div id=warn></div><header><h1>Computational Continuity</h1><small id=meta></small></header>
+<p id=subtitle></p><nav id=tabs></nav>
+<section><h2>Move the operation vector</h2><p>Inject at the destination after the original blocks. Values show first-token accuracy.</p><div id=strip class=strip></div></section>
+<section><header><h2>Replace the blocks</h2><small id=pair></small></header>
+<p>Inject at the source. Compare the output change with the intact span on the same input.</p>
+<table><thead><tr><th>Path</th><th>With pulse</th><th>Bare</th><th>Lift · nats</th><th>Cosine ↑</th><th>Rel. error ↓</th><th>Neutral KL ↓</th><th>Top-1 kept</th><th>Suffix ms</th></tr></thead><tbody id=metrics></tbody></table>
+<p>Lift measures the change in target log probability from the pulse. Neutral scores and suffix latency use separate text and are shared across tabs.</p></section>
+<section><header><h2>Held-out trials</h2><select id=filter><option>All trials</option><option>Ridge and response disagree</option><option>Intact pulse succeeds</option></select></header>
+<p>Predictions show the first token only. Green marks a target match.</p><div id=items></div></section>
+</main><script>
+const d=/*DATA*/,c=d.config,$=id=>document.getElementById(id),pct=x=>(100*x).toFixed(1)+'%',fmt=x=>x.toFixed(3)
+let active=Object.keys(d.ops)[0]
+if(c.tiny)$('warn').textContent='RANDOM TINY MODEL · Pipeline test only. Scores have no semantic meaning.'
+$('meta').textContent='B'+c.source+' → B'+c.dest+'   /   rank '+c.rank+'   /   '+d.device
+$('subtitle').textContent=(c.tiny?'Tiny Qwen3':c.model)+' · Replacing blocks '+(c.source+1)+' through '+c.dest+' · '+d.calibration.tokens+' calibration tokens · '+d.calibration.probes+' probe pairs'
+for(const k in d.ops){const b=document.createElement('button');b.textContent=k;b.onclick=()=>{active=k;render()};$('tabs').append(b)}
+function render(){
+ const o=d.ops[active]
+ for(const b of $('tabs').children)b.className=b.textContent===active?'on':''
+ $('strip').innerHTML=Object.entries(o.transport).map(([k,v])=>'<div>'+k+'<strong>'+pct(v)+'</strong></div>').join('')
+ $('pair').textContent=o.trials.length+' trials · response only '+o.response_only+' · ridge only '+o.ridge_only
+ $('metrics').innerHTML=Object.entries(o.arms).map(([k,v])=>'<tr><td class="'+(k==='response'?'yes':'')+'">'+k+'</td><td style="background:linear-gradient(to right,#255448 '+pct(v.hit)+',transparent 0)">'+pct(v.hit)+'</td>'+[pct(v.bare),fmt(v.lift),fmt(v.cos),fmt(v.error),fmt(d.neutral[k].kl),pct(d.neutral[k].agreement),fmt(d.ms[k])].map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')
+ let table=document.createElement('table'),h=table.createTHead().insertRow()
+ let keys=['intact','bypass','ridge','response']
+ for(let s of ['Input','Family','Answer','Target token',...keys]){let el=document.createElement('th');el.textContent=s;h.append(el)}
+ let body=table.createTBody()
+ for(let r of o.trials){
+ let a=r.arms,f=$('filter').selectedIndex
+ if((f===1&&a.response.hit===a.ridge.hit)||(f===2&&!a.intact.hit))continue
+ let row=body.insertRow()
+ for(let val of [r.word,r.family,r.answer,r.target])row.insertCell().textContent=val
+ for(let k of keys){let cell=row.insertCell();cell.textContent=JSON.stringify(a[k].guess);cell.className=a[k].hit?'yes':'no'}
+ }
+ $('items').replaceChildren(table)
+}
+$('filter').onchange=render;render()
+</script>
