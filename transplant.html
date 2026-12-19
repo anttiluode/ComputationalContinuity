@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Computational Continuity — Pulse transplant</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171d;color:#eef3f6;font:14px/1.5 system-ui;--muted:#a3b4c0;--blue:#8eb8f3;--green:#73e5ba;--amber:#f9b66f;--line:#33424e}main{max-width:1320px;margin:auto;padding:26px min(3vw,34px)}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:clamp(24px,3vw,37px);letter-spacing:-1.3px;margin:0;font-weight:650}h2{font-size:17px;margin:0 0 8px}p,small,label{color:var(--muted)}small{font-size:12px}p{margin:5px 0 14px}button,select{font:inherit;background:#25323d;color:inherit;border:1px solid #425360;border-radius:8px;padding:8px 13px;cursor:pointer}button.active{background:var(--green);color:#08241a;border-color:var(--green);font-weight:650}nav{display:flex;flex-wrap:wrap;gap:7px;margin:18px 0}section{border:1px solid var(--line);border-radius:12px;background:#19232c;padding:16px;margin:15px 0;overflow:auto}#warn{color:var(--amber);font-weight:650}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.stat{background:#10181f;border:1px solid #283845;border-radius:9px;padding:12px}.stat strong{display:block;font:25px monospace;margin:7px 0;color:var(--green)}.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}.person{background:#111c25;border:1px solid #3c5166;border-radius:10px;padding:15px;min-width:0}.person strong{font-size:23px;display:block;overflow-wrap:anywhere}.donor{border-color:#765d40}.donor strong{color:var(--amber)}.recipient strong{color:var(--blue)}.scale{display:flex;align-items:center;gap:15px;margin-top:12px}.scale input{flex:1;accent-color:var(--amber);min-width:0}.scale b{min-width:80px;text-align:right;font:16px monospace}.chart{width:100%;height:auto;min-width:440px;display:block}.chartwrap{overflow-x:auto}.chart text{fill:var(--muted);font:11px system-ui}.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;margin:6px 0}.legend b{font-weight:500}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:11px;font-weight:550;white-space:normal}th:first-child,td:first-child{text-align:left}td{font-variant-numeric:tabular-nums}tr.selected{background:#3a3429}td.ok{color:var(--green)}td.d{color:var(--amber)}.pairhead{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}.pairhead select{max-width:100%;width:min(440px,100%)}.positive{color:var(--amber)}.negative{color:var(--blue)}.foot{font-size:12px;color:var(--muted)}.track{display:flex;align-items:center;gap:0;overflow-x:auto;margin:15px 0 10px;padding:8px 0}.track button{border-radius:7px;font:11px monospace;white-space:nowrap;padding:6px}.track button.active{background:var(--amber);color:#241508;border-color:var(--amber)}.track span{color:#60727d;margin:0 3px}.cutlegend{font-size:12px;color:var(--muted)}details{margin:12px 0}summary{cursor:pointer;color:var(--muted)}@media(max-width:640px){main{padding:13px}.grid{grid-template-columns:1fr}.stat strong{font-size:23px}.person strong{font-size:18px}section{padding:12px}.pair{gap:7px}}
+</style>
+<main><header><h1>Pulse transplant</h1><small id="meta"></small></header><div id="warn"></div>
+<p id="info"></p><nav id="tabs"></nav>
+<div class="grid" id="stats"></div>
+<section><h2>When does the pulse become donor-specific?</h2>
+<p>Mean change in the donor's log probability and its advantage over the recipient, compared with each recipient's own pulse. All pairs at every boundary; no successful-example filtering.</p>
+<div class="legend"><b style="color:var(--amber)">● Matched donor · margin shift</b><b style="color:var(--green)">● Matched donor − other donor · donor log p</b><b style="color:var(--blue)">● Random · margin shift</b></div>
+<div class="chartwrap"><svg id="chart" class="chart" viewBox="0 0 860 250" role="img" aria-label="Measured donor margin and specificity by block boundary"></svg></div>
+<div class="foot">A positive margin shift alone can reflect loss of the recipient. The matched donor minus unrelated-answer donor curve tests whether the actual donor's token benefits specifically. The source pulse is shared, up to numeric rounding.</div>
+</section>
+<section>
+<div class="pairhead"><h2>Inspect the exchange</h2><select id="pair" aria-label="Choose receiver and donor"></select></div>
+<div class="pair"><div class="person donor"><small>Donor prompt word</small><strong id="donor"></strong><p id="donans"></p></div><div class="person recipient"><small>Recipient prompt word</small><strong id="receiver"></strong><p id="recans"></p></div></div>
+<div class="scale"><button id="prev" aria-label="Previous boundary">←</button><input id="stage" type="range" min="0" value="0" aria-label="Transplant boundary"><button id="next" aria-label="Next boundary">→</button><b id="stageName"></b></div>
+<div id="track" class="track"></div>
+<p id="pairdetail"></p>
+<div class="tablewrap"><table><thead><tr><th>Pulse source</th><th>Top token</th><th>Recipient rank</th><th>Donor rank</th><th>Recipient log p</th><th>Donor log p</th><th>Donor − recipient</th></tr></thead><tbody id="pairrows"></tbody></table></div>
+<small>Rank 1 is the top token. “Other” is the pulse from another held-out item with an answer token different from the chosen donor's, scaled to the recipient's pulse norm. For two-class tasks the other donor has the recipient's answer class. All answer labels score predictions only.</small>
+</section>
+<section><h2>Across all held-out pairs</h2><p>The controls are paired at each boundary. Select a row to inspect that boundary in the exchange above.</p><div class="tablewrap"><table><thead><tr><th>Boundary</th><th>Own correct</th><th>Matched recipient correct</th><th>Matched donor correct</th><th>Donor pair wins</th><th>Donor log p change</th><th>Recipient log p change</th><th>Matched − other donor log p</th><th>Pulse cosine</th></tr></thead><tbody id="stageRows"></tbody></table></div></section>
+<section id="surgery"><h2>Attention / MLP interventions</h2>
+<p>Each sublayer output is zeroed over all tokens or only the final cue position. At the end of the span, we can exchange the causal response with a clean or ablated background.</p>
+<div class="tablewrap"><table><thead><tr><th>Cut</th><th>Bare cut</th><th>Cut bg + cut pulse</th><th>Intact bg + cut pulse</th><th>Cut bg + intact pulse</th><th>Cut pulse lift (nats)</th></tr></thead><tbody id="cuts"></tbody></table></div>
+<p class="cutlegend">All four correctness columns score the recipient's first answer token. Reference intact hit rate: <b id="intactHit"></b>. Kernels still execute; these are causal cuts, not latency measurements.</p>
+</section>
+<details><summary>Validation and split information</summary><pre id="validation" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
+</main>
+<script>
+const data=/*DATA*/, $=id=>document.getElementById(id), txt=(id,v)=>$(id).textContent=v
+const pct=v=>(100*v).toFixed(1)+'%', fmt=v=>v.toFixed(3), sign=v=>(v>=0?'+':'')+fmt(v)
+const titles={bare:'No pulse',own:'Recipient own',donor:'Raw donor',matched:'Matched donor',other:'Other donor',random:'Random direction'}
+let active=Object.keys(data.ops)[0], idx=0, stage=0
+const c=data.config
+txt('meta','B'+c.source+' → B'+c.dest+' · '+data.device+' · '+data.dtype)
+txt('info','Fixed source pulse from few-shot minus bare prompts. Test words come from held-out families. Select an operation, pair and boundary to inspect its measured outputs.')
+if(c.tiny)txt('warn','RANDOM TINY MODEL — plumbing test only. Semantic scores are meaningless.')
+for(let op of Object.keys(data.ops)){let b=document.createElement('button');b.textContent=op;b.onclick=()=>{active=op;idx=0;stage=0;setup()};$('tabs').append(b)}
+function cell(row,value,klass){let td=row.insertCell();td.textContent=value;if(klass)td.className=klass;return td}
+function setup(){
+ let o=data.ops[active];for(let b of $('tabs').children)b.className=b.textContent===active?'active':''
+ $('pair').replaceChildren();o.rows.forEach((r,j)=>{$('pair').add(new Option(r.word+' ← '+o.rows[r.donor].word,j))});$('pair').value=idx
+ $('stage').max=o.stages.length-1
+ let last=o.stage_summary[o.stages.at(-1)],top=o.stages.reduce((x,k)=>o.stage_summary[k].matched_vs_other>o.stage_summary[x].matched_vs_other?k:x,o.stages[0])
+ $('stats').replaceChildren();for(let [label,val,detail] of [['Held-out pairs',o.rows.length,o.meta.used+' fit items · '+o.meta.fit_total+' available'],['Own pulse at source',pct(o.stage_summary[o.stages[0]].arms.own.rec_hit),'Positive control'],['Largest donor-specific lift',sign(o.stage_summary[top].matched_vs_other)+' nats','Boundary '+top+' · descriptive maximum']]){let box=document.createElement('div');box.className='stat';let small=document.createElement('small');small.textContent=label;let strong=document.createElement('strong');strong.textContent=val;let cap=document.createElement('small');cap.textContent=detail;box.append(small,strong,cap);$('stats').append(box)}
+ $('surgery').hidden=!Object.keys(o.cut_summary).length
+ $('cuts').replaceChildren();for(let [k,v] of Object.entries(o.cut_summary)){let r=$('cuts').insertRow();cell(r,k);for(let arm of ['cut_bare','cut_pulse','intact_bg_cut_pulse','cut_bg_intact_pulse'])cell(r,pct(v[arm].hit));cell(r,sign(v.lift))}
+ txt('intactHit',pct(last.arms.own.rec_hit))
+ txt('validation',JSON.stringify({native:data.check,operation:o.meta,skipped:data.skipped},null,2))
+ if(o.meta.own_reconstruction_top_mismatches)txt('warn',(c.tiny?'RANDOM TINY MODEL — ':'')+'Warning: '+o.meta.own_reconstruction_top_mismatches+' own-pulse reconstructions changed the top token.')
+ else txt('warn',c.tiny?'RANDOM TINY MODEL — plumbing test only. Semantic scores are meaningless.':'')
+ render()
+}
+function svgEl(tag,attrs,content){let a=document.createElementNS('http://www.w3.org/2000/svg',tag);for(let [k,v] of Object.entries(attrs))a.setAttribute(k,v);if(content!==undefined)a.textContent=content;return a}
+function graph(o){
+ let el=$('chart');el.replaceChildren();let v=o.stages.map(k=>o.stage_summary[k]);let series=[{color:'#f9b66f',v:v.map(x=>x.matched_shift)},{color:'#73e5ba',v:v.map(x=>x.matched_vs_other)},{color:'#8eb8f3',v:v.map(x=>x.arms.random.margin_shift)}]
+ let vals=series.flatMap(x=>x.v),lo=Math.min(-.2,...vals),hi=Math.max(.2,...vals),pad=(hi-lo)*.1;lo-=pad;hi+=pad
+ let xp=i=>55+i/(v.length-1)*780,yp=y=>20+(hi-y)/(hi-lo)*190
+ el.append(svgEl('rect',{x:xp(stage)-12,y:14,width:24,height:202,fill:'#f9b66f',opacity:'.12',rx:4}))
+ for(let i=0;i<5;i++){let y=lo+i*(hi-lo)/4;el.append(svgEl('line',{x1:55,x2:835,y1:yp(y),y2:yp(y),stroke:'#33424e'}),svgEl('text',{x:47,y:yp(y)+4,'text-anchor':'end'},y.toFixed(1)))}
+ el.append(svgEl('line',{x1:55,x2:835,y1:yp(0),y2:yp(0),stroke:'#8c99a3','stroke-dasharray':'4 4'}))
+ for(let s of series){el.append(svgEl('polyline',{points:s.v.map((y,i)=>xp(i)+','+yp(y)).join(' '),fill:'none',stroke:s.color,'stroke-width':2.5,'stroke-linejoin':'round'}));s.v.forEach((y,i)=>el.append(svgEl('circle',{cx:xp(i),cy:yp(y),r:i===stage?5:3,fill:s.color})))}
+ o.stages.forEach((k,i)=>{if(o.stages.length<=12||i%2===0||i===stage)el.append(svgEl('text',{x:xp(i),y:232,'text-anchor':'middle'},k))})
+}
+function render(){
+ let o=data.ops[active],r=o.rows[idx],d=o.rows[r.donor],oth=o.rows[r.other],key=o.stages[stage],s=r.stages[key]
+ $('stage').value=stage;txt('stageName',key);$('prev').disabled=stage===0;$('next').disabled=stage===o.stages.length-1
+ txt('donor',d.word);txt('donans','Expected '+d.answer+' · token '+JSON.stringify(d.target));txt('receiver',r.word);txt('recans','Expected '+r.answer+' · token '+JSON.stringify(r.target))
+ txt('pairdetail','Other donor: '+oth.word+' ('+oth.answer+')'+(r.other_is_self?' · fallback to own pulse':r.other_is_receiver_class?' · recipient answer class':'')+' · own norm '+fmt(s.own_norm)+' · raw donor norm '+fmt(s.donor_norm)+' · cosine '+fmt(s.cos))
+ $('track').replaceChildren();o.stages.forEach((k,j)=>{if(j){let ar=document.createElement('span');ar.textContent='→';$('track').append(ar)}let b=document.createElement('button');b.textContent=k;b.className=j===stage?'active':'';b.onclick=()=>{stage=j;render()};$('track').append(b)})
+ $('pairrows').replaceChildren();for(let [arm,a] of Object.entries(s.arms)){let tr=$('pairrows').insertRow();cell(tr,titles[arm]);cell(tr,JSON.stringify(a.top),a.top_id===r.target_id?'ok':a.top_id===d.target_id?'d':'');for(let n of [a.rec_rank,a.don_rank,fmt(a.rec_lp),fmt(a.don_lp),sign(a.margin)])cell(tr,n)}
+ $('stageRows').replaceChildren();for(let [k,v] of Object.entries(o.stage_summary)){let tr=$('stageRows').insertRow();tr.className=k===key?'selected':'';let td=tr.insertCell();let b=document.createElement('button');b.textContent=k;b.onclick=()=>{stage=o.stages.indexOf(k);render()};td.append(b);let m=v.arms.matched;for(let n of [pct(v.arms.own.rec_hit),pct(m.rec_hit),pct(m.donor_hit),pct(m.donor_pair_win),sign(m.donor_lp_change),sign(m.rec_lp_change),sign(v.matched_vs_other),fmt(v.cos)])cell(tr,n)}
+ graph(o)
+}
+$('pair').onchange=()=>{idx=+$('pair').value;render()}
+$('stage').oninput=()=>{stage=+$('stage').value;render()}
+$('prev').onclick=()=>{stage--;render()};$('next').onclick=()=>{stage++;render()}
+setup()
+</script></html>
