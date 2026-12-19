@@ -2,6 +2,28 @@ import unittest
 from experiment import *
 
 class Tests(unittest.TestCase):
+    def test_logits(self):
+        ref=torch.full((1,4096),8.)
+        got=ref.clone()
+        got[0,0]+=.0625
+        self.assertEqual(check_logits(got,ref,torch.bfloat16)[0],.0625)
+        for actual,dtype in [(got,torch.float32),(ref+.0625,torch.bfloat16),
+                             (ref*float('nan'),torch.bfloat16),(ref+1,torch.bfloat16)]:
+            with self.assertRaises(ValueError):
+                check_logits(actual,ref,dtype)
+        with self.assertRaises(ValueError):
+            check_logits(got-8,ref-8,torch.bfloat16)
+
+    @torch.inference_mode()
+    def test_bf16_native(self):
+        e=Engine(parse(['--tiny']))
+        e.net.bfloat16()
+        text=['The sky is clear']
+        ids,i,t=e.ids(text)
+        x,_,_=e.begin(text)
+        check_logits(e.finish(e.span(x,'intact'),i,t),
+                     e.net(ids,use_cache=False,logits_to_keep=1).logits[:,0],e.net.dtype)
+
     def test_splits(self):
         for op,pairs,fit,test,demos in episodes(0):
             self.assertFalse({pairs[j][2] for j in fit}&{pairs[j][2] for j in test})

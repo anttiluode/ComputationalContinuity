@@ -3,6 +3,9 @@ import argparse, json, time, statistics, zlib, re
 from pathlib import Path
 import numpy as np
 import torch
+import inspect
+from transformers.masking_utils import create_causal_mask
+MASK_ARGS=inspect.signature(create_causal_mask).parameters
 import torch.nn.functional as F
 from transformers import AutoTokenizer, Qwen3Config, Qwen3ForCausalLM
 import data as D
@@ -102,8 +105,12 @@ class Engine:
         # Right padding cannot influence real tokens with causal SDPA.
         pos=torch.arange(x.shape[1],device=self.device)[None]
         rope=self.m.rotary_emb(x,pos)
+        mask_args=dict(config=self.net.config,attention_mask=None,past_key_values=None,position_ids=pos)
+        mask_args['inputs_embeds' if 'inputs_embeds' in MASK_ARGS else 'input_embeds']=x
+        if 'cache_position' in MASK_ARGS: mask_args['cache_position']=pos[0]
+        mask=create_causal_mask(**mask_args)
         for i in range(start,end+1):
-            x=self.m.layers[i](x,position_embeddings=rope,position_ids=pos,attention_mask=None)
+            x=self.m.layers[i](x,position_embeddings=rope,position_ids=pos,attention_mask=mask)
         return x
     def begin(self,texts):
         ids,i,t=self.ids(texts)
@@ -114,7 +121,7 @@ class Engine:
         return replace(x,self.weights[arm])
     def finish(self,y,i,t):
         z=self.layers(y,self.a.dest+1,self.n-1)
-        return self.net.lm_head(self.m.norm(z[i,t])).float()
+        return self.net.lm_head(self.m.norm(z)[i,t].unsqueeze(1))[:,0].float()
     def batches(self,seq):
         for j in range(0,len(seq),self.a.batch): yield seq[j:j+self.a.batch]
     def calibrate(self):
@@ -228,6 +235,22 @@ def summarize(rows,arms):
     return dict(arms=s,response_only=wins,ridge_only=losses,
         transport={k:avg(r['transport'][k] for r in rows) for k in rows[0]['transport']})
 
+def check_logits(actual, expected, dtype):
+    """Allow sparse rounding differences but reject systematic drift."""
+    if actual.shape != expected.shape:
+        raise ValueError(f'Native shape mismatch: {actual.shape} vs {expected.shape}')
+    delta=(actual.float()-expected.float()).abs()
+    if not torch.isfinite(delta).all():
+        raise ValueError('Nonfinite logits during native check')
+    peak=float(delta.max())
+    rms=float(delta.square().mean().sqrt())
+    bf=dtype==torch.bfloat16
+    # One relative BF16 rounding interval, with a small floor near zero.
+    bound=(expected.float().abs()*torch.finfo(dtype).eps+.001 if bf else 1e-4)
+    if (delta>bound).any() or rms>(.005 if bf else 1e-5):
+        raise ValueError(f'Native forward check failed ({dtype}): max={peak:.6g}, RMS={rms:.6g}')
+    return peak,rms
+
 @torch.inference_mode()
 def run(a):
     torch.manual_seed(a.seed)
@@ -237,12 +260,12 @@ def run(a):
     e=Engine(a)
     ids,i,t=e.ids(['The sky is clear'])
     x,_,_=e.begin(['The sky is clear'])
-    expected=e.net(ids,use_cache=False).logits[:,-1].float()
-    err=float((e.finish(e.span(x,'intact'),i,t)-expected).abs().max())
-    if err>.05: raise ValueError(f'Native forward check failed: {err}')
-    print('Native max error',err,'· calibrating',flush=True)
+    # Project one position on both paths to avoid different GEMM shapes.
+    expected=e.net(ids,use_cache=False,logits_to_keep=1).logits[:,-1].float()
+    err,rms=check_logits(e.finish(e.span(x,'intact'),i,t),expected,e.net.dtype)
+    print('Native check',e.net.dtype,'max',err,'RMS',rms,'· calibrating',flush=True)
     d=dict(config=vars(a),device=e.device,revision=REV if not a.tiny and a.model=='Qwen/Qwen3-1.7B' else None,
-           native_error=err,calibration=e.calibrate(),neutral=e.neutral(),ms=e.benchmark(),ops={})
+           native_error=err,native_rms=rms,dtype=str(e.net.dtype),calibration=e.calibrate(),neutral=e.neutral(),ms=e.benchmark(),ops={})
     for op,*rest in sorted(episodes(a.seed),key=lambda row:row[0]!='past'):
         if op not in a.ops: continue
         v=e.operation(op,*rest)
